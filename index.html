@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tải Video & iOS Shortcut</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --border: #334155;
+      --success: #10b981;
+      --error: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 540px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+      box-shadow: 0 20px 45px rgba(0,0,0,0.35);
+    }
+    h1 {
+      font-size: 1.5rem;
+      margin-bottom: 6px;
+      text-align: center;
+    }
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.92rem;
+      text-align: center;
+      margin-bottom: 22px;
+    }
+    .input-group {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    input[type="url"] {
+      flex: 1;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.95rem;
+      outline: none;
+    }
+    input[type="url"]:focus { border-color: var(--primary); }
+    .controls {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    select {
+      flex: 1;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    button {
+      padding: 12px 18px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      width: 100%;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-secondary {
+      background: #334155;
+      color: var(--text);
+    }
+    .btn-secondary:hover { background: #475569; }
+    .status {
+      margin-top: 14px;
+      font-size: 0.9rem;
+      text-align: center;
+      min-height: 22px;
+    }
+    .status.error { color: var(--error); }
+    .status.info { color: var(--muted); }
+    .result-card {
+      display: none;
+      margin-top: 18px;
+      padding: 16px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .result-card img {
+      width: 100%;
+      max-height: 220px;
+      object-fit: cover;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    .result-title {
+      font-weight: 600;
+      font-size: 0.98rem;
+      margin-bottom: 6px;
+      line-height: 1.4;
+    }
+    .result-meta {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    .btn-download {
+      display: block;
+      text-align: center;
+      text-decoration: none;
+      background: var(--success);
+      color: #fff;
+      padding: 12px;
+      border-radius: 10px;
+      font-weight: 600;
+    }
+    .shortcut-box {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+      text-align: center;
+    }
+    .shortcut-box p {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .btn-shortcut {
+      display: inline-block;
+      text-decoration: none;
+      background: #334155;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .btn-shortcut:hover { background: #475569; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Tải Video Nhanh</h1>
+    <p class="subtitle">Hỗ trợ TikTok, YouTube, Facebook, Instagram... & iOS Shortcut</p>
+
+    <div class="input-group">
+      <input type="url" id="urlInput" placeholder="Dán đường link video vào đây..." />
+      <button type="button" class="btn-secondary" id="pasteBtn">Dán</button>
+    </div>
+
+    <div class="controls">
+      <select id="qualitySelect">
+        <option value="auto">Tự động (Nhanh nhất)</option>
+        <option value="1080">1080p HD (Ghép âm thanh)</option>
+        <option value="720">720p Tiêu chuẩn</option>
+        <option value="audio">Chỉ tải âm thanh (MP3)</option>
+      </select>
+    </div>
+
+    <button type="button" class="btn-primary" id="submitBtn">Lấy link tải</button>
+    <div class="status info" id="statusText"></div>
+
+    <div class="result-card" id="resultCard">
+      <img id="thumbImg" src="" alt="Thumbnail" style="display:none;" />
+      <div class="result-title" id="videoTitle"></div>
+      <div class="result-meta" id="videoMeta"></div>
+      <a id="downloadLink" class="btn-download" href="#" target="_blank" rel="noopener">Tải xuống ngay</a>
+    </div>
+
+    <div class="shortcut-box">
+      <p>Dùng iPhone? Cài phím tắt để tải trực tiếp từ nút Chia sẻ:</p>
+      <!-- Thay # bằng link iCloud Shortcut của bạn sau khi tạo xong -->
+      <a class="btn-shortcut" href="#" id="shortcutBtn" onclick="if(this.getAttribute('href')==='#'){alert('Hãy thay đường link iCloud Shortcut của bạn vào file static/index.html!'); return false;}">
+        + Cài đặt iOS Shortcut
+      </a>
+    </div>
+  </div>
+
+  <script>
+    const urlInput = document.getElementById("urlInput");
+    const qualitySelect = document.getElementById("qualitySelect");
+    const submitBtn = document.getElementById("submitBtn");
+    const pasteBtn = document.getElementById("pasteBtn");
+    const statusText = document.getElementById("statusText");
+    const resultCard = document.getElementById("resultCard");
+    const thumbImg = document.getElementById("thumbImg");
+    const videoTitle = document.getElementById("videoTitle");
+    const videoMeta = document.getElementById("videoMeta");
+    const downloadLink = document.getElementById("downloadLink");
+
+    pasteBtn.addEventListener("click", async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (text) urlInput.value = text.trim();
+      } catch {
+        urlInput.focus();
+      }
+    });
+
+    submitBtn.addEventListener("click", async () => {
+      const url = urlInput.value.trim();
+      if (!url) {
+        statusText.className = "status error";
+        statusText.textContent = "Vui lòng dán đường link video trước.";
+        return;
+      }
+
+      submitBtn.disabled = true;
+      resultCard.style.display = "none";
+      statusText.className = "status info";
+      statusText.textContent = "Đang xử lý video (nếu server vừa ngủ đông sẽ mất ~30 giây)...";
+
+      try {
+        const res = await fetch("/api/extract", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, quality: qualitySelect.value })
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          throw new Error(data.detail || "Không thể lấy link video.");
+        }
+
+        videoTitle.textContent = data.title || "Video";
+        const mins = data.duration ? `${Math.floor(data.duration / 60)}:${String(Math.floor(data.duration % 60)).padStart(2, "0")}` : "";
+        videoMeta.textContent = [data.platform, mins ? `Thời lượng: ${mins}` : ""].filter(Boolean).join(" • ");
+
+        if (data.thumbnail) {
+          thumbImg.src = data.thumbnail;
+          thumbImg.style.display = "block";
+        } else {
+          thumbImg.style.display = "none";
+        }
+
+        downloadLink.href = data.download_url;
+        downloadLink.setAttribute("download", data.filename || "video.mp4");
+        resultCard.style.display = "block";
+        statusText.textContent = "";
+      } catch (err) {
+        statusText.className = "status error";
+        statusText.textContent = err.message;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
