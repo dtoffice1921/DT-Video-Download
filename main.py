@@ -9,15 +9,15 @@ import time
 import uuid
 from pathlib import Path
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import yt_dlp
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-app = FastAPI(title="Video Shortcut Web API", version="1.0.0")
+app = FastAPI(title="Video Shortcut Web API", version="1.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -208,12 +208,12 @@ DEFAULT_HTML = """<!DOCTYPE html>
       <img id="thumbImg" src="" alt="Thumbnail" style="display:none;" />
       <div class="result-title" id="videoTitle"></div>
       <div class="result-meta" id="videoMeta"></div>
-      <a id="downloadLink" class="btn-download" href="#" target="_blank" rel="noopener">Tải xuống ngay</a>
+      <a id="downloadLink" class="btn-download" href="#">Tải xuống ngay</a>
     </div>
 
     <div class="shortcut-box">
       <p>Dùng iPhone? Cài phím tắt để tải trực tiếp từ nút Chia sẻ:</p>
-      <a class="btn-shortcut" href="#" id="shortcutBtn" onclick="if(this.getAttribute('href')==='#'){alert('Hãy thay đường link iCloud Shortcut của bạn vào file index.html!'); return false;}">
+      <a class="btn-shortcut" href="#" id="shortcutBtn" onclick="if(this.getAttribute('href')==='#'){alert('Hãy thay đường link iCloud Shortcut của bạn vào file main.py hoặc index.html!'); return false;}">
         + Cài đặt iOS Shortcut
       </a>
     </div>
@@ -251,7 +251,7 @@ DEFAULT_HTML = """<!DOCTYPE html>
       submitBtn.disabled = true;
       resultCard.style.display = "none";
       statusText.className = "status info";
-      statusText.textContent = "Đang xử lý video (nếu server vừa ngủ đông sẽ mất ~30 giây)...";
+      statusText.textContent = "Đang tải và xử lý video trên máy chủ...";
 
       try {
         const res = await fetch("/api/extract", {
@@ -356,11 +356,7 @@ class ExtractRequest(BaseModel):
 
 @app.get("/", response_class=HTMLResponse)
 def serve_home():
-    """Tự động tìm index.html ở static/ hoặc thư mục gốc; nếu thiếu dùng giao diện tích hợp sẵn."""
-    base_dir = Path(__file__).parent
-    for candidate in (base_dir / "static" / "index.html", base_dir / "index.html"):
-        if candidate.exists():
-            return HTMLResponse(candidate.read_text(encoding="utf-8"))
+    """Luôn ưu tiên giao diện tích hợp mới nhất để đồng bộ luồng tải qua server."""
     return HTMLResponse(DEFAULT_HTML)
 
 
@@ -392,43 +388,13 @@ def extract_video(
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
-        "socket_timeout": 20,
+        "socket_timeout": 25,
     }
     if cookie_path:
         common_opts["cookiefile"] = cookie_path
 
-    # Bước 1: Thử lấy link trực tiếp (nhanh, không tốn băng thông server) nếu chọn auto hoặc 720
-    if quality in ("auto", "720"):
-        direct_opts = {
-            **common_opts,
-            "format": (
-                "best[ext=mp4][acodec!=none][vcodec!=none][height<=720]/"
-                "best[ext=mp4][acodec!=none][vcodec!=none]/"
-                "best[acodec!=none][vcodec!=none]"
-            ),
-            "skip_download": True,
-        }
-        try:
-            with yt_dlp.YoutubeDL(direct_opts) as ydl:
-                info = ydl.extract_info(url, download=False)
-                direct_url = info.get("url")
-                ext = info.get("ext", "mp4")
-                if direct_url and direct_url.startswith("http") and ".m3u8" not in direct_url:
-                    title = info.get("title", "video")
-                    return {
-                        "status": "ok",
-                        "mode": "direct",
-                        "title": title,
-                        "platform": info.get("extractor_key", "Unknown"),
-                        "thumbnail": info.get("thumbnail"),
-                        "duration": info.get("duration"),
-                        "download_url": direct_url,
-                        "filename": sanitize_filename(title, ext),
-                    }
-        except Exception:
-            pass
-
-    # Bước 2: Tải & ghép bằng ffmpeg trên server (cho YouTube 1080p, HLS, hoặc MP3)
+    # Tải trực tiếp trên server (kèm đầy đủ cookie/header phiên làm việc) rồi phục vụ qua /api/file
+    # để tránh lỗi 403 Forbidden từ CDN TikTok/Instagram/YouTube khi trình duyệt hoặc Shortcut tự tải.
     file_id = uuid.uuid4().hex
     out_template = str(DOWNLOAD_DIR / f"{file_id}.%(ext)s")
 
@@ -453,6 +419,7 @@ def extract_video(
             "format": (
                 f"bestvideo[ext=mp4][height<={max_h}]+bestaudio[ext=m4a]/"
                 f"bestvideo[height<={max_h}]+bestaudio/"
+                f"best[ext=mp4][height<={max_h}]/"
                 f"best[height<={max_h}]/best"
             ),
             "merge_output_format": "mp4",
@@ -483,20 +450,21 @@ def extract_video(
         expected_ext = output_file.suffix.lstrip(".")
 
     title = info.get("title", "video")
+    safe_name = sanitize_filename(title, expected_ext)
     return {
         "status": "ok",
-        "mode": "server_merged",
+        "mode": "server_proxy",
         "title": title,
         "platform": info.get("extractor_key", "Unknown"),
         "thumbnail": info.get("thumbnail"),
         "duration": info.get("duration"),
-        "download_url": f"{base_url}/api/file/{output_file.name}",
-        "filename": sanitize_filename(title, expected_ext),
+        "download_url": f"{base_url}/api/file/{output_file.name}?name={quote(safe_name)}",
+        "filename": safe_name,
     }
 
 
 @app.get("/api/file/{file_name}")
-def download_temp_file(file_name: str):
+def download_temp_file(file_name: str, name: Optional[str] = Query(default=None)):
     if not re.fullmatch(r"[a-f0-9]{32}\.(mp4|mp3|webm|m4a)", file_name):
         raise HTTPException(status_code=400, detail="Tên file không hợp lệ.")
 
@@ -504,9 +472,10 @@ def download_temp_file(file_name: str):
     if not file_path.exists():
         raise HTTPException(status_code=404, detail="File đã hết hạn hoặc không tồn tại.")
 
+    download_name = name if name else file_name
     media_type = "audio/mpeg" if file_name.endswith(".mp3") else "video/mp4"
     return FileResponse(
         path=str(file_path),
         media_type=media_type,
-        filename=file_name,
+        filename=download_name,
     )
