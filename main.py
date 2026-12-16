@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
-app = FastAPI(title="Video Shortcut Web API", version="1.1.0")
+app = FastAPI(title="Video Shortcut Web API", version="1.2.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -213,7 +213,7 @@ DEFAULT_HTML = """<!DOCTYPE html>
 
     <div class="shortcut-box">
       <p>Dùng iPhone? Cài phím tắt để tải trực tiếp từ nút Chia sẻ:</p>
-      <a class="btn-shortcut" href="#" id="shortcutBtn" onclick="if(this.getAttribute('href')==='#'){alert('Hãy thay đường link iCloud Shortcut của bạn vào file main.py hoặc index.html!'); return false;}">
+      <a class="btn-shortcut" href="#" id="shortcutBtn" onclick="if(this.getAttribute('href')==='#'){alert('Hãy thay đường link iCloud Shortcut của bạn vào file main.py!'); return false;}">
         + Cài đặt iOS Shortcut
       </a>
     </div>
@@ -389,12 +389,16 @@ def extract_video(
         "no_warnings": True,
         "noplaylist": True,
         "socket_timeout": 25,
+        # Thử lần lượt các client của YouTube để giảm lỗi "Failed to extract any player response"
+        "extractor_args": {
+            "youtube": {
+                "player_client": ["android", "tv", "web"],
+            }
+        },
     }
     if cookie_path:
         common_opts["cookiefile"] = cookie_path
 
-    # Tải trực tiếp trên server (kèm đầy đủ cookie/header phiên làm việc) rồi phục vụ qua /api/file
-    # để tránh lỗi 403 Forbidden từ CDN TikTok/Instagram/YouTube khi trình duyệt hoặc Shortcut tự tải.
     file_id = uuid.uuid4().hex
     out_template = str(DOWNLOAD_DIR / f"{file_id}.%(ext)s")
 
@@ -435,7 +439,7 @@ def extract_video(
         if "Sign in to confirm" in msg or "bot" in msg.lower():
             raise HTTPException(
                 status_code=403,
-                detail="Nền tảng yêu cầu xác minh (cookies). Hãy kiểm tra lại cấu hình COOKIES_BASE64.",
+                detail="YouTube yêu cầu xác minh (cookies) trên IP máy chủ. Hãy thêm biến COOKIES_BASE64 trên Render.",
             )
         raise HTTPException(status_code=400, detail=f"Không thể xử lý video: {msg[:200]}")
     except Exception as e:
